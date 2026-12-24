@@ -1860,6 +1860,85 @@ jobs:
           echo "zip_name=${ZIP_BASE}-Kernel-5.15${SUFFIX}_${BUILD_DATE}" >> "$GITHUB_OUTPUT"
         id: zip
 
+      - name: "🛰️ Sisipkan modul GPS ke zip"
+        run: |
+          set -euo pipefail
+          M="$RUNNER_TEMP/gpsmod"
+          rm -rf "$M"; mkdir -p "$M"
+          cat > "$M/module.prop" << 'EOF'
+          id=gps_lock_andromeda
+          name=GPS Lock System by AndromedaDroid
+          version=v1.0
+          versionCode=1
+          author=AndromedaDroid
+          description=gps.conf asli AndromedaDroid, dikemas ulang untuk KernelSU
+          EOF
+          cat > "$M/gps.conf" << 'EOF'
+          NTP_SERVER=id.pool.ntp.org
+          NTP_SERVER=0.id.pool.ntp.org
+          NTP_SERVER=1.id.pool.ntp.org
+          NTP_SERVER=2.id.pool.ntp.org
+          NTP_SERVER=3.id.pool.ntp.org
+          NTP_SERVER=asia.pool.ntp.org
+          NTP_SERVER=0.asia.pool.ntp.org
+          NTP_SERVER=1.asia.pool.ntp.org
+          NTP_SERVER=2.asia.pool.ntp.org
+          NTP_SERVER=3.asia.pool.ntp.org
+          XTRA_SERVER_1=/data/xtra.bin
+          AGPS=/data/xtra.bin
+          AGPS=http://xtra1.gpsonextra.net/xtra.bin
+          XTRA_SERVER_1=http://xtra1.gpsonextra.net/xtra.bin
+          XTRA_SERVER_2=http://xtra2.gpsonextra.net/xtra.bin
+          XTRA_SERVER_3=http://xtra3.gpsonextra.net/xtra.bin
+          DEFAULT_AGPS_ENABLE=TRUE
+          DEFAULT_USER_PLANE=TRUE
+          REPORT_POSITION_USE_SUPL_REFLOC=1
+          QOS_ACCURACY=50
+          QOS_TIME_OUT_STANDALONE=60
+          QOS_TIME_OUT_agps=89
+          QosHorizontalThreshold=1000
+          QosVerticalThreshold=500
+          AssistMethodType=1
+          AgpsUse=1
+          AgpsMtConf=0
+          AgpsMtResponseType=1
+          AgpsServerType=1
+          AgpsServerIp=3232235555
+          INTERMEDIATE_POS=1
+          C2K_HOST=c2k.pde.com
+          C2K_PORT=1234
+          SUPL_HOST=FQDN
+          SUPL_HOST=lbs.geo.t-mobile.com
+          SUPL_HOST=supl.google.com
+          SUPL_PORT=7276
+          SUPL_SECURE_PORT=7275
+          SUPL_NO_SECURE_PORT=3425
+          SUPL_TLS_HOST=FQDN
+          SUPL_TLS_CERT=/etc/SuplRootCert
+          ACCURACY_THRES=5000
+          CURRENT_CARRIER=common 
+          EOF
+          cat > "$M/post-fs-data.sh" << 'EOF'
+          #!/system/bin/sh
+          MODDIR=${0%/*}
+          DST=/vendor/etc/gps.conf
+          [ -f "$DST" ] || exit 0
+          chmod 644 "$MODDIR/gps.conf"
+          chcon --reference="$DST" "$MODDIR/gps.conf"
+          mount -o bind "$MODDIR/gps.conf" "$DST"
+          EOF
+          (cd "$M" && zip -q -r "$GITHUB_WORKSPACE/AnyKernel3/gps.zip" module.prop gps.conf post-fs-data.sh)
+          cat >> AnyKernel3/anykernel.sh << 'EOF'
+
+          # Pasang modul GPS (hanya jika flash dari Android yang sudah root)
+          if [ -x /data/adb/ksud ] && /data/adb/ksud module install "${AKHOME:-$home}/gps.zip"; then
+            ui_print "- Modul GPS terpasang"
+          else
+            ui_print "- Modul GPS dilewati. Pasang gps.zip manual lewat manager."
+          fi
+          EOF
+          sh -n AnyKernel3/anykernel.sh
+
       - name: "📤 Upload ZIP"
         uses: actions/upload-artifact@v6
         with:
