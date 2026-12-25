@@ -9,21 +9,16 @@ on:
   workflow_dispatch:
     inputs:
       kernelSource:
-        description: "Sumber: google-(GKI) = GKI polos | clo-(GKICA) = GKI+CLO | clo-(PURE) = CLO tanpa merge GKI | both-GKI+CLO(GKICA) = GKI + CLO GKICA | both-GKI+CLO(PURE) = GKI + CLO pure (pilih saat flash) | saroj | angel | zepharo / zephyr / topnotch (TopNotchFreaks, Vendetta) | custom"
+        description: "Sumber: google-(GKI) = GKI | clo = CLO | both-GKI+CLO = GKI + CLO (pilih saat flash) | saroj | angel | custom"
         required: true
         type: choice
         default: "google-(GKI)"
         options:
           - "google-(GKI)"
-          - "clo-(GKICA)"
-          - "clo-(PURE)"
-          - "both-GKI+CLO(GKICA)"
-          - "both-GKI+CLO(PURE)"
+          - "clo"
+          - "both-GKI+CLO"
           - "saroj"
           - "angel"
-          - "zepharo"
-          - "zephyr"
-          - "topnotch"
           - "custom"
       kernelSourceURL:
         description: "URL repo kernel (hanya dipakai jika kernelSource = custom)"
@@ -45,6 +40,7 @@ on:
           - "100Hz"
           - "250Hz"
           - "300Hz"
+          - "350Hz"
           - "500Hz"
           - "1000Hz"
       optimizationLevel:
@@ -93,7 +89,7 @@ on:
           - "yes"
           - "no"
       clangProvider:
-        description: "Sumber Clang (slimllvm = Slim LLVM resmi kernel.org, versi stabil terbaru)"
+        description: "Sumber Clang (slimllvm = Slim LLVM resmi kernel.org, versi stabil terbaru; doze = Doze Clang v040425; custom = isi link arsip di clangOption, nama terbaca otomatis)"
         required: true
         type: choice
         default: "aosp"
@@ -104,6 +100,8 @@ on:
           - "zyc"
           - "weebx"
           - "slimllvm"
+          - "doze"
+          - "custom"
       clangOption:
         description: "Opsi tambahan Clang, pisah spasi: nama-branch (AOSP, mis. main) | clang-rNNNN (revisi AOSP) | https://... (URL arsip .tar.gz/.tar.zst untuk provider non-AOSP). Kosong = otomatis"
         required: false
@@ -125,6 +123,14 @@ on:
         options:
           - "thin"
           - "full"
+      extraTweaks:
+        description: "Extra tweaks: deepsleep, clear_page, wakeup/s2idle, F2FS, optimasi memori, kurangi spam log, Unicode fix, SBalance, Lazy RCU"
+        required: true
+        type: choice
+        default: "no"
+        options:
+          - "yes"
+          - "no"
 
 jobs:
   Build-Kernel:
@@ -133,14 +139,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        source: ${{ fromJSON(github.event.inputs.kernelSource == 'both-GKI+CLO(GKICA)' && '["google","clo"]' || github.event.inputs.kernelSource == 'clo-(GKICA)' && '["clo"]' || github.event.inputs.kernelSource == 'both-GKI+CLO(PURE)' && '["google","clo-pure"]' || github.event.inputs.kernelSource == 'clo-(PURE)' && '["clo-pure"]' || github.event.inputs.kernelSource == 'google-(GKI)' && '["google"]' || format('["{0}"]', github.event.inputs.kernelSource)) }}
+        source: ${{ fromJSON(github.event.inputs.kernelSource == 'both-GKI+CLO' && '["google","clo"]' || github.event.inputs.kernelSource == 'clo' && '["clo"]' || github.event.inputs.kernelSource == 'google-(GKI)' && '["google"]' || format('["{0}"]', github.event.inputs.kernelSource)) }}
         variant: ${{ fromJSON(github.event.inputs.buildKSU == 'both' && '["noksu","ksu"]' || (github.event.inputs.buildKSU == 'ksu' && '["ksu"]' || '["noksu"]')) }}
     env:
       kernelDir: common_${{ github.event.inputs.kernelDevice || 'gki' }}
       kernelName: common
       WORK_DIR: ${{ github.workspace }}
-      SRC_URL: ${{ (matrix.source == 'google' && 'https://android.googlesource.com/kernel/common') || (matrix.source == 'clo' && 'https://github.com/Codename-riho/Kernel_builder') || (matrix.source == 'clo-pure' && 'https://git.codelinaro.org/clo/la/kernel/msm-5.15.git') || ((matrix.source == 'zepharo' || matrix.source == 'zephyr' || matrix.source == 'topnotch') && 'https://github.com/topnotchfreaks/kernel_msm-5.15') || (matrix.source == 'saroj' && 'https://github.com/saroj-nokia/kernel_xiaomi_sapphire') || (matrix.source == 'angel' && 'https://github.com/The-Angel-Place-Sapphire/kernel_xiaomi_sapphire') || github.event.inputs.kernelSourceURL }}
-      SRC_BRANCH: ${{ (matrix.source == 'google' && 'android13-5.15-lts') || (matrix.source == 'clo' && 'GKICA') || (matrix.source == 'zepharo' && 'zepharo') || (matrix.source == 'zephyr' && 'zephyr') || (matrix.source == 'topnotch' && 'topnotchfreaks') || (matrix.source == 'clo-pure' && 'kernel.lnx.5.15.r1-rel') || ((matrix.source == 'saroj' || matrix.source == 'angel') && 'lineage-23.2') || '' }}
+      SRC_URL: ${{ (matrix.source == 'google' && 'https://android.googlesource.com/kernel/common') || (matrix.source == 'clo' && 'https://git.codelinaro.org/clo/la/kernel/msm-5.15.git') || (matrix.source == 'saroj' && 'https://github.com/saroj-nokia/kernel_xiaomi_sapphire') || (matrix.source == 'angel' && 'https://github.com/The-Angel-Place-Sapphire/kernel_xiaomi_sapphire') || github.event.inputs.kernelSourceURL }}
+      SRC_BRANCH: ${{ (matrix.source == 'google' && 'android13-5.15-lts') || (matrix.source == 'clo' && 'kernel.lnx.5.15.r1-rel') || ((matrix.source == 'saroj' || matrix.source == 'angel') && 'lineage-23.2') || '' }}
 
     steps:
       - name: "🧪 Validasi input (kernelName, source & root)"
@@ -263,13 +269,13 @@ jobs:
           fi
 
       - name: "🩹 GKI/CLO Fixup"
-        if: ${{ matrix.source == 'google' || matrix.source == 'clo' || matrix.source == 'clo-pure' }}
+        if: ${{ matrix.source == 'google' || matrix.source == 'clo' }}
         working-directory: ./${{ env.kernelDir }}/${{ env.kernelName }}
         run: |
           set -euo pipefail
           P="$RUNNER_TEMP/gki-fixup.patch"
-          curl -fsSL --retry 3 -o "$P" https://raw.githubusercontent.com/Codename-riho/Kernel_builder/refs/heads/Builders/.github/Patches/0001-gki-fixup.patch
-          echo "4ad63e51d2745b26224edd8c7be79788cbcb0db8da39202bbaa6183b185f85c5  $P" | sha256sum -c - || { echo "[ERROR] Patch fixup GKICA berubah, cek ulang isinya"; exit 1; }
+          curl -fsSL --retry 8 --retry-delay 5 -o "$P" https://raw.githubusercontent.com/Codename-riho/Kernel_builder/refs/heads/Builders/.github/Patches/0001-gki-fixup.patch
+          echo "4ad63e51d2745b26224edd8c7be79788cbcb0db8da39202bbaa6183b185f85c5  $P" | sha256sum -c - || { echo "[ERROR] Patch fixup GKI/CLO berubah, cek ulang isinya"; exit 1; }
           if patch -p1 -R --dry-run -s -f < "$P" >/dev/null 2>&1; then
             echo "[OK] Fixup sudah ada di source"
           else
@@ -458,7 +464,7 @@ jobs:
                 ;;
               zyc)
                 CREDIT_LABEL="ZyC Clang"
-                DEFAULT_URL=$(curl -fsSL --retry 3 \
+                DEFAULT_URL=$(curl -fsSL --retry 8 --retry-delay 5 \
                   "https://raw.githubusercontent.com/ZyCromerZ/Clang/main/Clang-main-link.txt" 2>/dev/null \
                   | grep -oE 'https://[^[:space:]"]+\.(tar\.(gz|zst|xz)|tgz|txz)' | head -n1 || true)
                 if [ -z "$DEFAULT_URL" ]; then
@@ -482,7 +488,7 @@ jobs:
                 SLIM_BASE="https://kernel.org/pub/tools/llvm"
                 SLIM_FILE=""
                 for SLIM_PAGE in "${SLIM_BASE}/" "${SLIM_BASE}/files/"; do
-                  SLIM_FILE=$(curl -fsSL --retry 3 "$SLIM_PAGE" 2>/dev/null \
+                  SLIM_FILE=$(curl -fsSL --retry 8 --retry-delay 5 "$SLIM_PAGE" 2>/dev/null \
                     | grep -oE 'llvm-[0-9]+\.[0-9]+\.[0-9]+-x86_64\.tar\.xz' \
                     | sort -uV | tail -n1 || true)
                   [ -n "$SLIM_FILE" ] && break
@@ -494,6 +500,14 @@ jobs:
                   DEFAULT_URL="${SLIM_BASE}/files/llvm-23.1.8-x86_64.tar.xz"
                 fi
                 echo "ℹ️ Slim LLVM URL: ${DEFAULT_URL}"
+                ;;
+              doze)
+                CREDIT_LABEL="Doze Clang (ssocozy, adaptasi Proton Clang)"
+                DEFAULT_URL="https://github.com/ssocozy/doze-clang/releases/download/v040425/doze-clang-030425.tar.xz"
+                ;;
+              custom)
+                [ -n "$IN_CUSTOM_URL" ] || { echo "[ERROR] Provider custom: isi clangOption dengan link https arsip clang (.tar.gz/.tar.zst/.tar.xz)"; exit 1; }
+                CREDIT_LABEL="Custom Clang"
                 ;;
               *)
                 echo "[ERROR] Provider Clang '$PROVIDER' tidak dikenal"
@@ -513,8 +527,8 @@ jobs:
               -d "$RUNNER_TEMP" -o clang_archive "$CLANG_URL"; then
               echo "[WARN] aria2c gagal, mencoba curl"
               rm -f "$RUNNER_TEMP/clang_archive"
-              curl -fL --retry 3 --retry-delay 2 -o "$RUNNER_TEMP/clang_archive" "$CLANG_URL" \
-                || curl -fL --retry 3 --retry-delay 2 -o "$RUNNER_TEMP/clang_archive" \
+              curl -fL --retry 8 --retry-delay 5 --retry-delay 2 -o "$RUNNER_TEMP/clang_archive" "$CLANG_URL" \
+                || curl -fL --retry 8 --retry-delay 5 --retry-delay 2 -o "$RUNNER_TEMP/clang_archive" \
                      "${CLANG_URL/https:\/\/kernel.org\/pub\//https:\/\/mirrors.kernel.org\/pub\/}"
             fi
             tar -xf "$RUNNER_TEMP/clang_archive" -C "$TMP_CLANG"
@@ -563,6 +577,14 @@ jobs:
             echo "LD=ld.lld" >> $GITHUB_ENV
           fi
           "$CLANG_DIR/bin/clang" --version
+          if [ "$PROVIDER" = "custom" ]; then
+            # Nama diambil dari compiler itu sendiri, mis. "Doze clang version 21.0.0git" -> "Doze clang"
+            NAMA=$("$CLANG_DIR/bin/clang" --version | sed -n '1s/ version .*//p' | tr -cd 'A-Za-z0-9 ._+-')
+            [ -n "$NAMA" ] || NAMA="Custom Clang"
+            echo "CLANG_CREDIT_LABEL=$NAMA" >> $GITHUB_ENV
+            echo "CLANG_CREDIT_DETAIL=$NAMA ($CLANG_URL)" >> $GITHUB_ENV
+            echo "[OK] Nama compiler: $NAMA"
+          fi
           echo "PATH=$CLANG_DIR/bin:/usr/bin:/bin:$PATH" >> $GITHUB_ENV
           echo "CLANG_PREBUILT_BIN=$CLANG_DIR/bin" >> $GITHUB_ENV
           echo "COMPILER_PATH=/usr/bin" >> $GITHUB_ENV
@@ -575,7 +597,7 @@ jobs:
         working-directory: ./${{ env.kernelDir }}/${{ env.kernelName }}
         run: |
           set -euo pipefail
-          curl -fsSL -o "$RUNNER_TEMP/bbg_setup.sh" https://github.com/vc-teahouse/Baseband-guard/raw/main/setup.sh
+          curl -fsSL --retry 5 --retry-delay 10 -o "$RUNNER_TEMP/bbg_setup.sh" https://github.com/vc-teahouse/Baseband-guard/raw/main/setup.sh
           bash "$RUNNER_TEMP/bbg_setup.sh" || echo "[WARN] setup.sh keluar non-zero, lanjut cek hasil"
           test -f security/baseband-guard/Kconfig || { echo "[ERROR] BBG tidak terpasang di security/"; exit 1; }
           grep -q 'baseband-guard' security/Makefile || { echo "[ERROR] Makefile security belum memuat BBG"; exit 1; }
@@ -599,7 +621,7 @@ jobs:
           AUTH=()
           [ -n "${GITHUB_TOKEN:-}" ] && AUTH=(-H "Authorization: Bearer ${GITHUB_TOKEN}")
           api() {
-            curl -fsSL --retry 3 "${AUTH[@]}" -H "Accept: application/vnd.github+json" "$1"
+            curl -fsSL --retry 8 --retry-delay 5 "${AUTH[@]}" -H "Accept: application/vnd.github+json" "$1"
           }
           REL_JSON=$(api "https://api.github.com/repos/${KSU_REPO}/releases/latest" 2>/dev/null || true)
           LATEST_TAG=$(printf '%s' "$REL_JSON" | jq -r '.tag_name // empty' 2>/dev/null || true)
@@ -635,7 +657,7 @@ jobs:
             fi
             if [ -n "$APK_URL" ]; then
               echo "⬇️ Membaca signature manager dari: $APK_URL"
-              if curl -fsSL --retry 3 -o "$RUNNER_TEMP/manager.apk" "$APK_URL"; then
+              if curl -fsSL --retry 8 --retry-delay 5 -o "$RUNNER_TEMP/manager.apk" "$APK_URL"; then
                 cat > "$RUNNER_TEMP/apksig.py" << 'PYEOF'
           import hashlib, struct, sys
 
@@ -927,7 +949,9 @@ jobs:
           STAT_CHECK='exit(!/vfs_getattr\(&path, stat, request_mask, flags\);\n\tif \(error\)\n\t\tgoto out_path;\n/)'
           set_y() { sed -i -E "/^(# )?$1[= ]/d" "$CONFIG_FILE"; echo "$1=y" >> "$CONFIG_FILE"; }
           wk_script() {
-            curl -fsSL --retry 3 -o "$RUNNER_TEMP/$1" "https://raw.githubusercontent.com/WildKernels/GKI_KernelSU_SUSFS/$WK_REF/.github/scripts/$1"
+            local P="WildKernels/GKI_KernelSU_SUSFS" F=".github/scripts/$1"
+            curl -fsSL --retry 5 --retry-delay 5 -o "$RUNNER_TEMP/$1" "https://raw.githubusercontent.com/$P/$WK_REF/$F" \
+              || curl -fsSL --retry 5 --retry-delay 5 -o "$RUNNER_TEMP/$1" "https://cdn.jsdelivr.net/gh/$P@$WK_REF/$F"
             echo "$2  $RUNNER_TEMP/$1" | sha256sum -c -
           }
 
@@ -977,7 +1001,7 @@ jobs:
             perl -0pi -e 's/(\terror = vfs_getattr\(&path, stat, request_mask, flags\);\n)\tif \(error\)\n\t\tgoto out_path;\n/$1/' fs/stat.c
             STAT_ADAPT=1
           fi
-          # zephyr/topnotch lebih lama: baris include ini belum ada, jadi dipinjamkan agar patch cocok
+          # Source yang lebih lama: baris include ini belum ada, jadi dipinjamkan agar patch cocok
           ADD_BLK=0; ADD_MM=0
           if ! grep -q '<trace/hooks/blk.h>' fs/namespace.c; then sed -i '/^#include "internal.h"$/a #include <trace/hooks/blk.h>' fs/namespace.c; ADD_BLK=1; fi
           if ! grep -q '<trace/hooks/mm.h>' fs/proc/task_mmu.c; then sed -i '/^#include <linux\/pkeys.h>$/a #include <trace/hooks/mm.h>' fs/proc/task_mmu.c; ADD_MM=1; fi
@@ -1029,7 +1053,7 @@ jobs:
         working-directory: ./${{ env.kernelDir }}/${{ env.kernelName }}
         run: |
           set -euo pipefail
-          curl -fsSL --retry 3 --retry-delay 3 -o "$RUNNER_TEMP/nomount_setup.sh" https://raw.githubusercontent.com/maxsteeel/nomount/refs/heads/dev/kernel/setup.sh
+          curl -fsSL --retry 8 --retry-delay 5 --retry-delay 3 -o "$RUNNER_TEMP/nomount_setup.sh" https://raw.githubusercontent.com/maxsteeel/nomount/refs/heads/dev/kernel/setup.sh
           [ -s "$RUNNER_TEMP/nomount_setup.sh" ] || { echo "[ERROR] Skrip setup NoMount kosong"; exit 1; }
           bash "$RUNNER_TEMP/nomount_setup.sh"
           test -f fs/nomount/Kconfig || { echo "[ERROR] fs/nomount tidak terbentuk"; exit 1; }
@@ -1058,7 +1082,7 @@ jobs:
         working-directory: ./${{ env.kernelDir }}/${{ env.kernelName }}
         run: |
           set -euo pipefail
-          # Source TopNotchFreaks mengisi config.gz dari defconfig stock, sehingga tickrate terbaca 300
+          # Sebagian source mengisi config.gz dari defconfig stock, sehingga tickrate terbaca 300
           if grep -qE '^\$\(obj\)/config_data: arch/' kernel/Makefile; then
             sed -i -E 's|^(\$\(obj\)/config_data:) arch/[^ ]+|\1 $(KCONFIG_CONFIG)|' kernel/Makefile
             grep -qF '$(obj)/config_data: $(KCONFIG_CONFIG) FORCE' kernel/Makefile || { echo "[ERROR] Gagal memperbaiki kernel/Makefile"; exit 1; }
@@ -1081,7 +1105,7 @@ jobs:
             PATCH_URL="https://raw.githubusercontent.com/WildKernels/kernel_patches/${PATCH_REF}/common/bbrv3/0001-net-tcp-backport-BBRv3-to-android13-5.15-lts.patch"
             curl -fsSL "$PATCH_URL" -o "$PATCH_FILE" || { echo "[ERROR] Gagal unduh patch BBRv3"; exit 1; }
             echo "$PATCH_SHA  $PATCH_FILE" | sha256sum -c - || { echo "[ERROR] Checksum patch BBRv3 tidak cocok"; exit 1; }
-            # zephyr/topnotch: inet_diag.h sudah memuat field BBRv3, jadi bagian itu dibuang dari patch
+            # Sebagian source: inet_diag.h sudah memuat field BBRv3, jadi bagian itu dibuang dari patch
             if grep -q 'bbr_version' include/uapi/linux/inet_diag.h; then
               awk '/^diff --git /{skip = /include\/uapi\/linux\/inet_diag\.h/} !skip' "$PATCH_FILE" > "$PATCH_FILE.tmp"
               mv "$PATCH_FILE.tmp" "$PATCH_FILE"
@@ -1144,6 +1168,83 @@ jobs:
           fi
           echo "[OK] Config tambahan ditulis ke defconfig"
 
+      - name: "🧪 Extra tweaks"
+        working-directory: ./${{ env.kernelDir }}/${{ env.kernelName }}
+        run: |
+          set -euo pipefail
+          apply() {
+            curl -fsSL --retry 8 --retry-delay 5 "https://github.com/topnotchfreaks/kernel_msm-5.15/commit/$1.patch" -o /tmp/tweak.patch
+            patch -p1 -N --fuzz=3 --dry-run < /tmp/tweak.patch >/dev/null || { echo "::error::Patch $1 tidak cocok dengan source ini"; exit 1; }
+            patch -p1 -N --fuzz=3 --no-backup-if-mismatch < /tmp/tweak.patch
+          }
+          # Hanya bagian jeda cek ulang dari 3428cbbb2a69; timeout freeze bawaan dibiarkan
+          if [ "${{ github.event.inputs.extraTweaks }}" = "yes" ]; then
+            F=kernel/power/process.c
+            sed -i -e 's|int sleep_usecs = USEC_PER_MSEC;|int sleep_usecs = USEC_PER_MSEC / 2;|' \
+                   -e 's|sleep_usecs < 8 \* USEC_PER_MSEC|sleep_usecs < 2 * USEC_PER_MSEC|' "$F"
+            grep -q 'sleep_usecs = USEC_PER_MSEC / 2;' "$F" && grep -q 'sleep_usecs < 2 \* USEC_PER_MSEC' "$F" \
+              || { echo "::error::Faster deepsleep tidak terpasang"; exit 1; }
+            apply e11f2c866611
+            # avoid_extra_s2idle butuh baris suspend_abort_fs_sync() dibuang dulu (cara KonekoKernel)
+            sed -i '/^void pm_system_wakeup(void)/,/^}/{/suspend_abort_fs_sync();/d}' drivers/base/power/wakeup.c
+            for t in minimise_wakeup_time f2fs_reduce_congestion f2fs_enlarge_min_fsync_blocks \
+                     avoid_extra_s2idle_wake_attempts mem_opt_prefetch \
+                     file_struct_8bytes_align silence_irq_cpu_logspam silence_system_logspam \
+                     unicode_bypass_fix_6.1-; do
+              curl -fsSL --retry 8 --retry-delay 5 "https://raw.githubusercontent.com/WildKernels/kernel_patches/b261b9ed5404280df2fe545f0d7dc07d5852290e/common/$t.patch" -o /tmp/tweak.patch
+              patch -p1 -N --fuzz=3 --dry-run < /tmp/tweak.patch >/dev/null || { echo "::error::Patch $t tidak cocok dengan source ini"; exit 1; }
+              patch -p1 -N --fuzz=3 --no-backup-if-mismatch < /tmp/tweak.patch
+            done
+          fi
+
+      - name: "⚖️ SBalance (bagian extraTweaks)"
+        if: ${{ github.event.inputs.extraTweaks == 'yes' }}
+        working-directory: ./${{ env.kernelDir }}/${{ env.kernelName }}
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 8 --retry-delay 5 "https://github.com/topnotchfreaks/kernel_msm-5.15/commit/3aede3c7c5f.patch" -o /tmp/sbalance.patch
+          patch -p1 -N --fuzz=3 --no-backup-if-mismatch < /tmp/sbalance.patch
+          # SBalance terbaru dari Sultan (zuma 16.0.0-sultan, dikunci), disesuaikan ke 5.15
+          curl -fsSL --retry 8 --retry-delay 5 -o kernel/irq/sbalance.c https://raw.githubusercontent.com/kerneltoast/android_kernel_google_zuma/8ef1cd1f141052a6bc0c1a93fb9cf5d013e227d2/kernel/irq/sbalance.c
+          echo "7a92e6e0f786c37045ceeba26b0c2ff61724b3eda45191f01c35fee1bd5395a7  kernel/irq/sbalance.c" | sha256sum -c -
+          python3 - << 'PYEOF'
+          def rep(path, old, new):
+              s = open(path).read()
+              assert s.count(old) == 1, (path, old, s.count(old))
+              open(path, 'w').write(s.replace(old, new))
+          c = 'kernel/irq/sbalance.c'
+          rep(c, 'TASK_IDLE | TASK_FREEZABLE', 'TASK_INTERRUPTIBLE')
+          rep(c, '\tschedule();\n', '\tfreezable_schedule();\n')
+          # Field ditaruh di akhir dan disembunyikan dari genksyms agar CRC module vendor tidak berubah
+          rep('include/linux/irqdesc.h', '\n} ____cacheline_internodealigned_in_smp;',
+              '\n#if defined(CONFIG_IRQ_SBALANCE) && !defined(__GENKSYMS__)\n\tunsigned int\t\tlast_cpu;\n#endif\n} ____cacheline_internodealigned_in_smp;')
+          rep('kernel/irq/internals.h', '\t__this_cpu_inc(*desc->kstat_irqs);\n',
+              '#ifdef CONFIG_IRQ_SBALANCE\n\tWRITE_ONCE(desc->last_cpu, raw_smp_processor_id());\n#endif\n\t__this_cpu_inc(*desc->kstat_irqs);\n')
+          PYEOF
+          CONFIG_FILE="arch/arm64/configs/${{ env.DEFCONFIG_FILE }}"
+          sed -i -E '/^(# )?CONFIG_IRQ_SBALANCE[= ]/d' "$CONFIG_FILE"
+          echo "CONFIG_IRQ_SBALANCE=y" >> "$CONFIG_FILE"
+
+      - name: "💤 Lazy RCU (bagian extraTweaks)"
+        if: ${{ github.event.inputs.extraTweaks == 'yes' }}
+        working-directory: ./${{ env.kernelDir }}/${{ env.kernelName }}
+        run: |
+          set -euo pipefail
+          grep -q '^config RCU_LAZY$' kernel/rcu/Kconfig || { echo "::error::Source ini belum punya RCU_LAZY, jalankan ulang dengan extraTweaks=no"; exit 1; }
+          CONFIG_FILE="arch/arm64/configs/${{ env.DEFCONFIG_FILE }}"
+          sed -i -E '/^(# )?CONFIG_(RCU_EXPERT|RCU_NOCB_CPU|RCU_LAZY|RCU_LAZY_DEFAULT_OFF)[= ]/d' "$CONFIG_FILE"
+          printf '%s\n' CONFIG_RCU_EXPERT=y CONFIG_RCU_NOCB_CPU=y CONFIG_RCU_LAZY=y '# CONFIG_RCU_LAZY_DEFAULT_OFF is not set' >> "$CONFIG_FILE"
+          # Lazy RCU baru bekerja kalau callback semua CPU di-offload
+          if ! grep -q '^CONFIG_CMDLINE=.*rcu_nocbs=' "$CONFIG_FILE"; then
+            if grep -q '^CONFIG_CMDLINE="' "$CONFIG_FILE"; then
+              sed -i 's/^\(CONFIG_CMDLINE=".*\)"$/\1 rcu_nocbs=all"/' "$CONFIG_FILE"
+            else
+              printf '%s\n' 'CONFIG_CMDLINE="rcu_nocbs=all"' 'CONFIG_CMDLINE_EXTEND=y' >> "$CONFIG_FILE"
+            fi
+          fi
+          grep -q '^CONFIG_CMDLINE=.*rcu_nocbs=' "$CONFIG_FILE" || { echo "::error::rcu_nocbs tidak masuk CMDLINE"; exit 1; }
+          echo "[OK] Lazy RCU disiapkan"
+
       - name: "⚙️ Configure kernel"
         working-directory: ./${{ env.kernelDir }}/${{ env.kernelName }}
         run: |
@@ -1161,12 +1262,12 @@ jobs:
           TICK="${{ github.event.inputs.tickRate }}"
           if [ "$TICK" != "default" ]; then
             HZ="${TICK%Hz}"
-            # Kernel 5.15 tidak punya pilihan 500Hz, jadi ditambahkan ke Kconfig.hz
-            if [ "$HZ" = "500" ] && ! grep -q 'config HZ_500' kernel/Kconfig.hz; then
-              sed -i '/^[[:space:]]*config HZ_1000$/i\	config HZ_500\n\t\tbool "500 HZ"\n' kernel/Kconfig.hz
-              sed -i '/default 1000 if HZ_1000/i\	default 500 if HZ_500' kernel/Kconfig.hz
-              grep -q 'config HZ_500' kernel/Kconfig.hz && grep -q 'default 500 if HZ_500' kernel/Kconfig.hz \
-                || { echo "[ERROR] Patch HZ_500 gagal"; exit 1; }
+            # Kernel 5.15 tidak punya pilihan 350Hz dan 500Hz, jadi ditambahkan ke Kconfig.hz
+            if { [ "$HZ" = "350" ] || [ "$HZ" = "500" ]; } && ! grep -q "config HZ_${HZ}$" kernel/Kconfig.hz; then
+              sed -i "/^[[:space:]]*config HZ_1000$/i\\	config HZ_${HZ}\\n\\t\\tbool \"${HZ} HZ\"\\n" kernel/Kconfig.hz
+              sed -i "/default 1000 if HZ_1000/i\\	default ${HZ} if HZ_${HZ}" kernel/Kconfig.hz
+              grep -q "config HZ_${HZ}$" kernel/Kconfig.hz && grep -q "default ${HZ} if HZ_${HZ}" kernel/Kconfig.hz \
+                || { echo "[ERROR] Patch HZ_${HZ} gagal"; exit 1; }
             fi
             sed -i -E '/^(# )?CONFIG_HZ(_[0-9]+)?[= ]/d' "$CONFIG_FILE"
             cat >> "$CONFIG_FILE" << EOF
@@ -1221,7 +1322,7 @@ jobs:
           apply_patch() {
             local url="$1" name file
             name=$(basename "$url"); file="$RUNNER_TEMP/$name"
-            curl -fsSL --retry 3 -o "$file" "$url" || { echo "::error::Gagal unduh $name"; exit 1; }
+            curl -fsSL --retry 8 --retry-delay 5 -o "$file" "$url" || { echo "::error::Gagal unduh $name"; exit 1; }
             if patch -p1 -R --dry-run -s -f < "$file" >/dev/null 2>&1; then
               echo "[OK] Sudah terpasang, dilewati: $name"
             elif patch -p1 --dry-run -s -f < "$file" >/dev/null 2>&1; then
@@ -1423,6 +1524,12 @@ jobs:
             grep '^CONFIG_LSM=' "$CFG" | grep -q baseband_guard || fail "baseband_guard tidak ada di CONFIG_LSM"
           fi
           OPT="${{ github.event.inputs.optimizationLevel }}"
+          if [ "${{ github.event.inputs.extraTweaks }}" = "yes" ]; then
+            [ -n "$CFG" ] && grep -q '^CONFIG_RCU_LAZY=y' "$CFG" || fail "CONFIG_RCU_LAZY tidak aktif di .config"
+            grep -q '^CONFIG_RCU_LAZY_DEFAULT_OFF=y' "$CFG" && fail "Lazy RCU masih default OFF"
+            grep -q '^CONFIG_CMDLINE=.*rcu_nocbs=' "$CFG" || fail "rcu_nocbs tidak ada di CMDLINE"
+            echo "[OK] Lazy RCU aktif"
+          fi
           if [ "$OPT" = "O3" ]; then
             [ -n "$CFG" ] && grep -q '^CONFIG_CC_OPTIMIZE_FOR_PERFORMANCE_O3=y' "$CFG" \
               || fail "CONFIG_CC_OPTIMIZE_FOR_PERFORMANCE_O3=y tidak ada di .config"
@@ -1542,7 +1649,7 @@ jobs:
           set -euo pipefail
           URL="https://github.com/SukiSU-Nova/SukiSU_KernelPatch_patch/releases/download/0.14.0"
           D="$RUNNER_TEMP/kp"; mkdir -p "$D"
-          for f in kptools-linux kpimg; do curl -fsSL --retry 3 -o "$D/$f" "$URL/$f"; done
+          for f in kptools-linux kpimg; do curl -fsSL --retry 8 --retry-delay 5 -o "$D/$f" "$URL/$f"; done
           printf '%s  %s\n' \
             a6b912ca964d35427d7fbcd87273abac604970e9746fa0613362be971f07259d "$D/kptools-linux" \
             ab020f31ca1c058603917e46d8a6691fbce0dd5cdc135a9cd8dc780e89472716 "$D/kpimg" | sha256sum -c -
@@ -1576,6 +1683,7 @@ jobs:
       IN_NAME: ${{ github.event.inputs.kernelName }}
       IN_SOURCE: ${{ github.event.inputs.kernelSource }}
       IN_VARIANT: ${{ github.event.inputs.buildKSU }}
+      IN_EXTRA: ${{ github.event.inputs.extraTweaks }}
     steps:
       - name: "📥 Download Image"
         uses: actions/download-artifact@v7
@@ -1593,10 +1701,8 @@ jobs:
           ZIP_BASE=$(printf '%s' "$NAME" | LC_ALL=C tr -cd 'A-Za-z0-9._-')
           [ -n "$ZIP_BASE" ] || ZIP_BASE="Kernel"
           case "$IN_SOURCE" in
-            "both-GKI+CLO(GKICA)") SOURCES="google clo" ;;
-            "clo-(GKICA)") SOURCES="clo" ;;
-            "both-GKI+CLO(PURE)") SOURCES="google clo-pure" ;;
-            "clo-(PURE)") SOURCES="clo-pure" ;;
+            "both-GKI+CLO") SOURCES="google clo" ;;
+            "clo") SOURCES="clo" ;;
             "google-(GKI)") SOURCES="google" ;;
             *) SOURCES="$IN_SOURCE" ;;
           esac
@@ -1692,7 +1798,7 @@ jobs:
             || { echo "[ERROR] Struktur anykernel.sh berubah, menu tidak bisa dipasang"; exit 1; }
           ASK_SRC=0; ASK_VAR=0; DEF_VAR=${VARIANTS%% *}
           ALT=${SOURCES##* }
-          case "$ALT" in clo-pure) ALT_NAME="CLO Pure" ;; *) ALT_NAME="CLO GKICA" ;; esac
+          case "$ALT" in clo) ALT_NAME="CLO" ;; *) ALT_NAME="$ALT" ;; esac
           case "$IN_SOURCE" in both-*) ASK_SRC=1 ;; esac
           [ "$IN_VARIANT" = "both" ] && ASK_VAR=1
           LINE=""
@@ -1718,16 +1824,8 @@ jobs:
                 credit "Google (AOSP): Android Common Kernel / GKI source"
                 case " $SOURCES " in *" clo"*) ;; *) credit "belowzeroiq: gki fixup patch" ;; esac ;;
               clo)
-                credit "Codename-riho: GKICA merged source"
-                credit "Qualcomm / CodeLinaro: CLO code"
-                credit "Xiaomi: vendor changes in GKICA"
-                credit "Google (AOSP): GKI base"
-                credit "belowzeroiq: gki fixup patch" ;;
-              clo-pure)
                 credit "Qualcomm / CodeLinaro: CLO msm-5.15 source"
                 credit "belowzeroiq: gki fixup patch" ;;
-              zepharo|zephyr|topnotch)
-                credit "TopNotchFreaks: kernel source (zepharo/zephyr/topnotchfreaks (Vendetta))" ;;
               saroj)
                 credit "Angel (The-Angel-Place-Sapphire): kernel source"
                 credit "saroj-nokia: kernel fork"
@@ -1742,6 +1840,22 @@ jobs:
           credit "Zepharo / topnotchfreaks: kernel builder"
           credit "Codename-riho: mentor and workflow code cleanup"
           credit "Sultan Alsawaf / belowzeroiq: localversion patches"
+          if [ "$IN_EXTRA" = "yes" ]; then
+            credit "belowzeroiq: faster deepsleep"
+            credit "Sultan Alsawaf: clear_page alignment, file struct alignment, s2idle wakeup"
+            credit "Andrzej Perczak (xNombre): alarmtimer wakeup time"
+            credit "Park Ju Hyung, Danny Lin: F2FS congestion timeout"
+            credit "Jesse Chan: F2FS min_fsync_blocks"
+            credit "Hong-Mei Li (Motorola): arm64 memcpy prefetch"
+            credit "Jebaitedneko: IRQ logspam"
+            credit "atndko: system logspam"
+            credit "WildKernels: kumpulan patch tweaks dan Unicode bypass fix"
+            credit "Sultan Alsawaf: SBalance IRQ balancer"
+            echo "SBalance: https://github.com/kerneltoast/android_kernel_google_zuma (16.0.0-sultan)" >> AnyKernel3/CREDITS.txt
+            echo "SBalance commit: 8ef1cd1f141052a6bc0c1a93fb9cf5d013e227d2" >> AnyKernel3/CREDITS.txt
+            echo "SBalance patch dasar 5.15: https://github.com/topnotchfreaks/kernel_msm-5.15/commit/3aede3c7c5f" >> AnyKernel3/CREDITS.txt
+          fi
+          [ "${{ github.event.inputs.extraTweaks }}" = "yes" ] && credit "chickendrop89 (ChicKernel): referensi Lazy RCU"
           credit "osm0sis: AnyKernel3"
           credit "showdo / vc-teahouse: Baseband-guard"
           if [ -n "$KSU_HASH" ]; then credit "$ROOT_CREDIT"; echo "Root: $ROOT_URL" >> AnyKernel3/CREDITS.txt; fi
@@ -1766,12 +1880,8 @@ jobs:
               I="parts/kernel-$s-${VARIANTS%% *}/info.env"
               case "$s" in
                 google) LABEL="Google (GKI)" ;;
-                clo) LABEL="GKICA (Codename-riho)" ;;
-                clo-pure) LABEL="CLO Pure" ;;
+                clo) LABEL="CLO" ;;
                 saroj|angel) LABEL="Angel (sapphire)" ;;
-                zepharo) LABEL="Zepharo (TopNotchFreaks)" ;;
-                zephyr) LABEL="Zephyr (TopNotchFreaks)" ;;
-                topnotch) LABEL="TopNotchFreaks (Vendetta)" ;;
                 *) LABEL="Custom" ;;
               esac
               if [ "$ASK_SRC" = 1 ]; then echo "if [ \"\$VING_SRC\" = $s ]; then" >> "$UI"; fi
@@ -1824,21 +1934,17 @@ jobs:
             [ "$BBR3" = "yes" ] && echo "BBRv3: https://github.com/google/bbr (backport: https://github.com/WildKernels/kernel_patches)"
             echo "Mentor / code cleanup: https://github.com/Codename-riho"
             echo "Localversion patches: https://github.com/topnotchfreaks/kernel_patches"
+            [ "$IN_EXTRA" = "yes" ] && echo "Extra tweaks: https://github.com/topnotchfreaks/kernel_msm-5.15 , https://github.com/WildKernels/kernel_patches/tree/b261b9ed5404280df2fe545f0d7dc07d5852290e/common"
             echo "License: GPLv2"
           } >> AnyKernel3/CREDITS.txt
           sh -n AnyKernel3/anykernel.sh
           rm -rf AnyKernel3/.git AnyKernel3/README.md
           case "$IN_SOURCE" in
             "google-(GKI)") SRC_TAG="GKI" ;;
-            "clo-(GKICA)") SRC_TAG="CLO-GKICA" ;;
-            "clo-(PURE)") SRC_TAG="CLO-PURE" ;;
-            "both-GKI+CLO(GKICA)") SRC_TAG="GKI+CLO-GKICA" ;;
-            "both-GKI+CLO(PURE)") SRC_TAG="GKI+CLO-PURE" ;;
+            "clo") SRC_TAG="CLO" ;;
+            "both-GKI+CLO") SRC_TAG="GKI+CLO" ;;
             saroj) SRC_TAG="SAROJ" ;;
             angel) SRC_TAG="ANGEL" ;;
-            zepharo) SRC_TAG="ZEPHARO" ;;
-            zephyr) SRC_TAG="ZEPHYR" ;;
-            topnotch) SRC_TAG="VENDETTA" ;;
             custom) SRC_TAG="CUSTOM" ;;
             *) SRC_TAG="" ;;
           esac
